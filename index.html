@@ -54,8 +54,8 @@ button{cursor:pointer;border:0;border-radius:9px;padding:11px 13px;font-weight:7
 </main>
 <div class="modal" id="leaveModal"><div class="modalbox"><h2>Leave this chat?</h2><p>Your messages will remain saved. You can rejoin later using the chat code.</p><div class="modalactions"><button class="secondary" onclick="closeLeave()">Stay</button><button class="danger" onclick="confirmLeave()">Leave chat</button></div></div></div>
 <script>
-const SUPABASE_URL='YOUR_SUPABASE_PROJECT_URL';
-const SUPABASE_ANON_KEY='YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY';
+const SUPABASE_URL='https://hjtbngjepvgybprxsgga.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_smFijfTBb8Xu1d3uuHLrBg_BAeMvxH3';
 let db,activeRoom=null,channel=null,displayName='',seen=new Set();
 const $=id=>document.getElementById(id);
 function client(){if(!window.supabase)throw Error('Supabase library did not load. Check your internet connection.');if(!SUPABASE_URL.startsWith('https://')||SUPABASE_URL.includes('YOUR_'))throw Error('Add your Supabase Project URL and publishable/anon key in the HTML file.');if(!db)db=window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);return db}
