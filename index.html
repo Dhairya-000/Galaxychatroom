@@ -121,7 +121,7 @@ input{width:100%;padding:11px;border-radius:8px;border:1px solid var(--border);b
 <script>
 const PREFIX='galaxy-forte4-room-',KEY='galaxyGroupChat.rooms.v3',GRACE=90000;
 // Add your Supabase Project URL and anon/public key below.
-const SUPABASE_URL='https://hjtbngjepvgybprxsgga.supabase.co/rest/v1/';
+const SUPABASE_URL='https://hjtbngjepvgybprxsgga.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_smFijfTBb8Xu1d3uuHLrBg_BAeMvxH3';
 let sb=null, activePermanent=null, permChannel=null;
 function initSupabase(){if(!window.supabase){throw new Error('Supabase library did not load. Check your internet connection.')}if(SUPABASE_URL.startsWith('YOUR_')||SUPABASE_ANON_KEY.startsWith('YOUR_'))throw new Error('Add your Supabase URL and anon key in the code first.');if(!sb)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);return sb;}
