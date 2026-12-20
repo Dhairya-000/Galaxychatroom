@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Galaxy Group Chat</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--card:#131c31;--accent:#f5b942;--text:#f1f5f9;--muted:#94a3b8;--border:#24324d}
+*{box-sizing:border-box;font-family:system-ui,sans-serif}body{margin:0;min-height:100vh;padding:12px;background:linear-gradient(135deg,#080e1c,#18294b);color:var(--text);display:flex;justify-content:center;align-items:center}
+.container{width:100%;max-width:680px;background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;box-shadow:0 15px 45px #0008}
+header,.bar{padding:15px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1{font-size:1.15rem;color:var(--accent);margin:0}
+.tabs{display:flex;border-bottom:1px solid var(--border)}.tab{flex:1;padding:12px;background:none;border:0;color:var(--muted);font-weight:700}.tab.active{color:var(--accent);border-bottom:2px solid var(--accent)}
+.panel{display:none;padding:18px;gap:13px;flex-direction:column}.panel.active{display:flex}
+label{font-size:.82rem;color:var(--muted);display:block;margin-bottom:5px}input{width:100%;padding:12px;border-radius:9px;border:1px solid var(--border);background:#0d1526;color:white;font-size:1rem}
+button{cursor:pointer;border:0;border-radius:9px;padding:11px 13px;font-weight:700}.primary{background:linear-gradient(110deg,#7c3aed,#ec4899);color:white}.secondary{background:#24324d;color:#f5d78e}.danger{background:#52232f;color:#fecaca}.row{display:flex;gap:8px}.row>*{flex:1}.note{font-size:.78rem;color:var(--muted);line-height:1.5}.list{display:flex;flex-direction:column;gap:8px}.card{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;background:#0d1526;border:1px solid var(--border);border-radius:10px}.card small{display:block;color:var(--muted);margin-top:3px}
+#chat{display:none;flex-direction:column;height:85vh;max-height:760px}.messages{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:9px}.msg{max-width:86%;padding:10px 12px;border-radius:12px;background:#1a243b;align-self:flex-start;overflow-wrap:anywhere}.msg.mine{background:#1e3a5f;align-self:flex-end}.msg small{display:block;color:#b8c4d8;margin-bottom:4px}.msg button{margin-top:5px;padding:4px 7px;background:#ffffff18;color:white;font-size:.72rem}
+.compose{display:flex;gap:8px;padding:12px;background:#0d1526;border-top:1px solid var(--border)}.compose input{flex:1}.status{padding:8px 12px;color:var(--muted);font-size:.75rem;border-top:1px solid var(--border)}
+.modal{display:none;position:fixed;inset:0;background:#000a;z-index:5;align-items:center;justify-content:center;padding:20px}.modal.show{display:flex}.modalbox{max-width:360px;width:100%;padding:22px;border-radius:16px;background:linear-gradient(135deg,#312e81,#7e22ce,#be185d)}.modalbox p{line-height:1.5}.modalactions{display:flex;gap:8px}.modalactions button{flex:1}
+@media(max-width:480px){#chat{height:89vh}.card{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main class="container">
+<section id="lobby">
+<header><h1>✦ Galaxy Group Chat</h1><span class="note">Hostless • Cloud synced</span></header>
+<nav class="tabs"><button class="tab active" onclick="showTab('create',this)">Create Chat</button><button class="tab" onclick="showTab('join',this)">Join Chat</button><button class="tab" onclick="showTab('mine',this)">My Chats</button></nav>
+<div id="createPanel" class="panel active">
+<div><label>Chat name</label><input id="newName" maxlength="40" placeholder="e.g. Friends Group"></div>
+<div><label>Your display name</label><input id="newUser" maxlength="30" placeholder="Your name"></div>
+<button class="primary" id="createBtn" onclick="createChat()">✦ Create Chatroom</button>
+<p class="note">There is no host. The room and messages are stored in Supabase, so everyone can leave and rejoin later.</p>
+</div>
+<div id="joinPanel" class="panel">
+<div><label>Chat code</label><input id="joinCode" maxlength="8" placeholder="Enter chat code" style="text-transform:uppercase"></div>
+<div><label>Your display name</label><input id="joinUser" maxlength="30" placeholder="Your name"></div>
+<button class="primary" onclick="joinChat()">Join Chatroom</button>
+<div id="joinError" class="note"></div>
+</div>
+<div id="minePanel" class="panel">
+<strong style="color:var(--accent)">My Chats</strong><div id="myList" class="list"></div>
+<p class="note">Saved chat codes are stored on this device. Share a code with others so they can join from their own device.</p>
+</div>
+</section>
+<section id="chat">
+<header>
+<div><h1 id="chatName">Chat</h1><div class="note">Code: <b id="chatCode"></b> • <span id="onlineStatus">Connecting…</span></div></div>
+<div class="row" style="flex:0 1 auto"><button class="secondary" onclick="copyCode()">Copy code</button><button class="danger" onclick="askLeave()">Leave</button></div>
+</header>
+<div id="messages" class="messages"></div>
+<form class="compose" onsubmit="sendMessage(event)"><input id="message" maxlength="2000" placeholder="Type a message…" autocomplete="off"><button class="primary">Send</button></form>
+<div class="status">Messages are saved online and remain after everyone disconnects.</div>
+</section>
+</main>
+<div class="modal" id="leaveModal"><div class="modalbox"><h2>Leave this chat?</h2><p>Your messages will remain saved. You can rejoin later using the chat code.</p><div class="modalactions"><button class="secondary" onclick="closeLeave()">Stay</button><button class="danger" onclick="confirmLeave()">Leave chat</button></div></div></div>
+<script>
+const SUPABASE_URL='YOUR_SUPABASE_PROJECT_URL';
+const SUPABASE_ANON_KEY='YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY';
+let db,activeRoom=null,channel=null,displayName='',seen=new Set();
+const $=id=>document.getElementById(id);
+function client(){if(!window.supabase)throw Error('Supabase library did not load. Check your internet connection.');if(!SUPABASE_URL.startsWith('https://')||SUPABASE_URL.includes('YOUR_'))throw Error('Add your Supabase Project URL and publishable/anon key in the HTML file.');if(!db)db=window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);return db}
+function showTab(which,button){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===button));['create','join','mine'].forEach(x=>$(x+'Panel').classList.toggle('active',x===which));if(which==='mine')renderMyChats()}
+function codeGen(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=chars[Math.floor(Math.random()*chars.length)];return s}
+function saved(){try{return JSON.parse(localStorage.getItem('galaxyHostlessChats')||'[]')}catch{return []}}
+function save(room){let a=saved().filter(x=>x.code!==room.code);a.unshift({id:room.id,code:room.code,name:room.name});localStorage.setItem('galaxyHostlessChats',JSON.stringify(a.slice(0,100)))}
+async function createChat(){const b=$('createBtn');b.disabled=true;b.textContent='Creating…';try{const s=client(),code=codeGen(),name=$('newName').value.trim()||'Galaxy Chat '+code;const {data,error}=await s.from('permanent_rooms').insert({code,name}).select('id,code,name').single();if(error)throw error;displayName=$('newUser').value.trim()||'Member';save(data);await openChat(data)}catch(e){alert('Could not create chat: '+e.message)}finally{b.disabled=false;b.textContent='✦ Create Chatroom'}}
+async function joinChat(){const code=$('joinCode').value.trim().toUpperCase(),err=$('joinError');err.textContent='';if(!code){err.textContent='Enter a chat code.';return}try{const {data,error}=await client().from('permanent_rooms').select('id,code,name').eq('code',code).single();if(error)throw error;displayName=$('joinUser').value.trim()||'Member';save(data);await openChat(data)}catch(e){err.textContent='Could not join: '+e.message}}
+async function renderMyChats(){const box=$('myList'),a=saved();box.innerHTML='';if(!a.length){box.textContent='No chats saved yet.';return}a.forEach(r=>{const c=document.createElement('div');c.className='card';const info=document.createElement('div'),t=document.createElement('b'),sm=document.createElement('small');t.textContent=r.name;sm.textContent='Code: '+r.code;info.append(t,sm);const actions=document.createElement('div'),open=document.createElement('button'),remove=document.createElement('button');open.className='secondary';open.textContent='Open';open.onclick=()=>{displayName=localStorage.getItem('galaxyChatName')||'Member';openChat(r)};remove.className='danger';remove.textContent='Remove';remove.onclick=()=>{localStorage.setItem('galaxyHostlessChats',JSON.stringify(saved().filter(x=>x.code!==r.code)));renderMyChats()};actions.append(open,remove);c.append(info,actions);box.append(c)})}
+async function openChat(room){try{const s=client();if(channel)await s.removeChannel(channel);activeRoom=room;seen.clear();$('lobby').style.display='none';$('chat').style.display='flex';$('chatName').textContent=room.name;$('chatCode').textContent=room.code;$('messages').innerHTML='';$('onlineStatus').textContent='Loading messages…';localStorage.setItem('galaxyChatName',displayName||'Member');
+const {data,error}=await s.from('permanent_messages').select('*').eq('room_id',room.id).order('created_at',{ascending:true});if(error)throw error;(data||[]).forEach(drawMessage);
+channel=s.channel('hostless-'+room.id+'-'+Math.random().toString(36).slice(2)).on('postgres_changes',{event:'INSERT',schema:'public',table:'permanent_messages',filter:'room_id=eq.'+room.id},p=>drawMessage(p.new)).subscribe(state=>{$('onlineStatus').textContent=state==='SUBSCRIBED'?'Connected':'Connecting…'});
+}catch(e){alert('Could not open chat: '+e.message);backHome()}}
+function drawMessage(m){if(seen.has(m.id))return;seen.add(m.id);const box=$('messages'),el=document.createElement('div');el.className='msg'+(m.sender_id===myId()?' mine':'');el.id='m-'+m.id;const meta=document.createElement('small');meta.textContent=(m.sender_name||'Member')+' • '+new Date(m.created_at).toLocaleString();const body=document.createElement('div');body.textContent=m.deleted?'🚫 This message was deleted':m.body;el.append(meta,body);box.append(el);box.scrollTop=box.scrollHeight}
+function myId(){let x=localStorage.getItem('galaxyHostlessUserId');if(!x){x=crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random();localStorage.setItem('galaxyHostlessUserId',x)}return x}
+async function sendMessage(e){e.preventDefault();if(!activeRoom)return;const input=$('message'),body=input.value.trim();if(!body)return;try{const {error}=await client().from('permanent_messages').insert({room_id:activeRoom.id,sender_id:myId(),sender_name:(displayName||'Member').slice(0,30),body:body.slice(0,2000)});if(error)throw error;input.value=''}catch(e){alert('Message not sent: '+e.message)}}
+async function deleteOwnMessage(m){if(m.sender_id!==myId())return;if(!confirm('Delete your message?'))return;try{const {error}=await client().from('permanent_messages').update({deleted:true}).eq('id',m.id).eq('sender_id',myId());if(error)throw error}catch(e){alert('Could not delete message: '+e.message)}}
+function copyCode(){if(!activeRoom)return;navigator.clipboard?.writeText(activeRoom.code).then(()=>alert('Chat code copied: '+activeRoom.code)).catch(()=>alert('Chat code: '+activeRoom.code))}
+function askLeave(){$('leaveModal').classList.add('show')}function closeLeave(){$('leaveModal').classList.remove('show')}
+async function confirmLeave(){if(channel){await client().removeChannel(channel);channel=null}closeLeave();backHome()}
+function backHome(){activeRoom=null;$('chat').style.display='none';$('lobby').style.display='block';showTab('mine',document.querySelectorAll('.tab')[2])}
+</script>
+</body>
+</html>
