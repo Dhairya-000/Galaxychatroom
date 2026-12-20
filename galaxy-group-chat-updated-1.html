@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Galaxy Group Chat</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#0b1120;--card:#131c31;--accent:#f5b942;--text:#f1f5f9;--muted:#94a3b8;--border:#24324d;--self:#1e3a5f;--other:#1a243b;--danger:#f87171}
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,sans-serif}
+body{background:linear-gradient(135deg,#080e1c,#101d35);color:var(--text);min-height:100vh;display:flex;justify-content:center;align-items:center;padding:12px}
+.container{width:100%;max-width:650px;background:var(--card);border:1px solid var(--border);border-radius:15px;overflow:hidden;box-shadow:0 12px 35px #0008}
+.header{padding:15px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.header h1{font-size:1.1rem;color:var(--accent)}
+.tabs{display:flex;border-bottom:1px solid var(--border)}
+.tab{flex:1;padding:12px;background:none;border:0;color:var(--muted);font-weight:700;cursor:pointer}
+.tab.active{color:var(--accent);border-bottom:2px solid var(--accent)}
+.panel{padding:19px;display:none;flex-direction:column;gap:13px}
+.panel.active{display:flex}
+label{display:block;font-size:.82rem;color:var(--muted);margin-bottom:5px}
+input{width:100%;padding:11px;border-radius:8px;border:1px solid var(--border);background:#0d1526;color:var(--text);font-size:.95rem}
+.btn{padding:11px 13px;border:0;border-radius:8px;background:var(--accent);color:#0b1120;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.6}
+.small{padding:7px 10px;font-size:.78rem;border-radius:7px;background:#1e293b;color:var(--accent);border:1px solid var(--border);cursor:pointer;white-space:nowrap}
+.danger{color:#fecaca;border-color:#7f1d1d}
+.error{color:var(--danger);font-size:.84rem;min-height:18px}
+.note{font-size:.78rem;color:var(--muted);line-height:1.5}
+#chatScreen{display:none;flex-direction:column;height:84vh;max-height:720px}
+.meta{font-size:.76rem;color:var(--muted);margin-top:4px}
+.badge{background:#f5b94224;color:var(--accent);padding:2px 7px;border-radius:5px;font-family:monospace}
+.messages{flex:1;overflow:auto;padding:15px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:84%;padding:9px 12px;border-radius:10px;font-size:.92rem;line-height:1.4;overflow-wrap:anywhere}
+.msg.self{align-self:flex-end;background:var(--self)}
+.msg.other{align-self:flex-start;background:var(--other)}
+.msg.highlight{outline:2px solid var(--accent)}
+.msg-meta{font-size:.72rem;color:var(--muted);display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
+.actions{display:flex;gap:4px}
+.icon{border:0;border-radius:4px;padding:2px 6px;background:#ffffff14;color:var(--text);cursor:pointer}
+.quote{background:#0005;border-left:3px solid var(--accent);padding:5px 8px;margin-bottom:6px;border-radius:5px;cursor:pointer;font-size:.8rem}
+.quote strong{display:block;color:var(--accent)}
+.quote span{color:var(--muted)}
+.deleted{font-style:italic;color:var(--muted)}
+.sys{align-self:center;color:var(--muted);font-size:.78rem;background:#ffffff0a;padding:4px 10px;border-radius:12px;text-align:center}
+.reply{display:none;justify-content:space-between;gap:10px;padding:8px 12px;background:#0d1526;border-top:1px solid var(--border)}
+.reply.active{display:flex}
+.reply strong{display:block;color:var(--accent);font-size:.75rem}
+.reply span{font-size:.8rem;color:var(--muted)}
+.inputbar{display:flex;gap:8px;padding:12px;background:#0f172a;border-top:1px solid var(--border)}
+.inputbar input{flex:1}
+.group-list{display:flex;flex-direction:column;gap:9px}
+.group-card{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;background:#0d1526;border:1px solid var(--border);border-radius:9px}
+.group-card strong{display:block;font-size:.9rem}
+.group-card small{color:var(--muted)}
+.group-actions{display:flex;gap:6px;flex-wrap:wrap}
+.status{font-size:.75rem;color:var(--muted);padding:7px 12px;border-top:1px solid var(--border)}
+@media(max-width:480px){.group-card{align-items:flex-start;flex-direction:column}#chatScreen{height:88vh}.header{padding:12px}}
+
+.perm-btn{background:linear-gradient(110deg,#7c3aed,#ec4899);color:white;width:100%;margin-top:9px}
+.perm-section{margin-top:18px;padding-top:15px;border-top:1px solid var(--border)}
+.gradient-modal{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;padding:20px;z-index:99}
+.gradient-modal.show{display:flex}.modal-card{width:100%;max-width:360px;padding:22px;border-radius:16px;background:linear-gradient(135deg,#312e81,#7e22ce,#be185d);box-shadow:0 18px 50px #0009}
+.modal-card p{margin:10px 0 18px;color:#f5eaff;line-height:1.5}.modal-actions{display:flex;gap:8px}.modal-actions button{flex:1}
+.perm-msg{max-width:88%;padding:10px 12px;border-radius:11px;background:#1e3a5f;align-self:flex-end;overflow-wrap:anywhere}
+.perm-msg.other{background:#1a243b;align-self:flex-start}.perm-msg small{display:block;color:#b8c4d8;margin-bottom:5px}
+#permScreen{display:none;flex-direction:column;height:84vh;max-height:720px}
+</style>
+</head>
+<body>
+<main class="container">
+<section id="lobby">
+<div class="header"><h1>✦ Galaxy Group Chat</h1><span class="note">Multi-room</span></div>
+<nav class="tabs">
+<button class="tab active" onclick="tab('create')">Create Group</button>
+<button class="tab" onclick="tab('join')">Join Group</button>
+<button class="tab" onclick="tab('groups')">My Groups</button>
+</nav>
+<div id="createPanel" class="panel active">
+<div><label>Group Code</label><div style="display:flex;gap:8px"><input id="createCode" maxlength="8" style="text-transform:uppercase;font-family:monospace"><button class="small" onclick="randomCode()">New Code</button></div></div>
+<div><label>Group Name (optional)</label><input id="createName" maxlength="30" placeholder="Defaults to Galaxy Room #[CODE]"></div>
+<div><label>Host Name (optional)</label><input id="hostName" maxlength="20" placeholder="Host"></div>
+<div><label>Room Password (optional)</label><input id="createPass" type="password" maxlength="25"></div>
+<div class="error" id="createError"></div>
+<button class="btn" id="createBtn" onclick="createRoom()">Create &amp; Open Chatroom</button>
+<button class="btn perm-btn" onclick="createPermanent()">✦ Create Permanent Chat</button>
+<p class="note">Permanent chats stay available when everyone goes offline. They require Supabase setup.</p>
+</div>
+<div id="joinPanel" class="panel">
+<div><label>Group Code *</label><input id="joinCode" maxlength="8" style="text-transform:uppercase;font-family:monospace" placeholder="Enter group code"></div>
+<div><label>Your Display Name</label><input id="joinName" maxlength="20" placeholder="Guest name"></div>
+<div><label>Room Password (if protected)</label><input id="joinPass" type="password" maxlength="25"></div>
+<div class="error" id="joinError"></div>
+<button class="btn" id="joinBtn" onclick="joinRoom()">Join Chatroom</button>
+</div>
+<div id="groupsPanel" class="panel">
+<strong style="color:var(--accent)">Your saved groups</strong>
+<div id="groupList" class="group-list"></div>
+<div class="perm-section"><strong style="color:#d8b4fe">✦ Permanent Chats</strong>
+<div id="permanentList" class="group-list note" style="margin-top:9px">Loading…</div>
+</div>
+<p class="note">Groups are saved in this browser. A host must keep their room open. Guests can reconnect after a temporary disconnection while the host is online and the reconnect grace period remains active.</p>
+</div>
+</section>
+<section id="chatScreen">
+<div class="header">
+<div><h1 id="roomName"></h1><div class="meta">Code: <span class="badge" id="roomCode"></span> <span id="lock"></span> • Host: <span id="roomHost"></span> • <span id="count">1</span> online</div></div>
+<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end"><button class="small" onclick="copyCode()">Copy Code</button><button class="small" onclick="home()">Back to Home</button><button class="small danger" onclick="leaveGroup()">Leave Group</button></div>
+</div>
+<div id="messages" class="messages"></div>
+<div id="reply" class="reply"><div><strong id="replyName"></strong><span id="replyText"></span></div><button class="small" onclick="clearReply()">×</button></div>
+<form class="inputbar" onsubmit="sendMsg(event)"><input id="messageInput" placeholder="Type a message..." autocomplete="off"><button class="btn">Send</button></form>
+<div id="status" class="status">Connected</div>
+</section>
+<section id="permScreen" style="display:none;flex-direction:column;height:84vh;max-height:720px">
+ <div class="header"><div><h1 id="permTitle">Permanent Chat</h1><div class="meta">Code: <span class="badge" id="permCode"></span></div></div><div style="display:flex;gap:5px"><button class="small" onclick="copyPermCode()">Copy Code</button><button class="small" onclick="leavePermanent()">Leave</button></div></div>
+ <div id="permMessages" class="messages"></div>
+ <form class="inputbar" onsubmit="sendPermanent(event)"><input id="permInput" placeholder="Type a message…" autocomplete="off"><button class="btn">Send</button></form>
+ <div id="permStatus" class="status">Connecting…</div>
+</section>
+</main>
+<div id="leaveModal" class="gradient-modal" role="dialog" aria-modal="true" aria-labelledby="leaveTitle">
+  <div class="modal-card">
+    <h2 id="leaveTitle">Leave Permanent Chat?</h2>
+    <p>Your chat history will remain saved. You can rejoin later using the chat code.</p>
+    <div class="modal-actions">
+      <button class="small" type="button" onclick="resolveLeave(false)">Stay</button>
+      <button class="btn" type="button" onclick="resolveLeave(true)">Leave Chat</button>
+    </div>
+  </div>
+</div>
+<script>
+const PREFIX='galaxy-forte4-room-',KEY='galaxyGroupChat.rooms.v3',GRACE=90000;
+// Add your Supabase Project URL and anon/public key below.
+const SUPABASE_URL='https://hjtbngjepvgybprxsgga.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_smFijfTBb8Xu1d3uuHLrBg_BAeMvxH3';
+let sb=null, activePermanent=null, permChannel=null, leaveResolver=null;
+function initSupabase(){if(!window.supabase){throw new Error('Supabase library did not load. Check your internet connection.')}if(SUPABASE_URL.startsWith('YOUR_')||SUPABASE_ANON_KEY.startsWith('YOUR_'))throw new Error('Add your Supabase URL and anon key in the code first.');if(!sb)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);return sb;}
+function showLobby(){ $('permScreen').style.display='none'; $('chatScreen').style.display='none'; $('lobby').style.display='block'; active=''; activePermanent=null; if(permChannel&&sb){sb.removeChannel(permChannel);permChannel=null;} renderGroups(); loadPermanentChats(); }
+const rooms=new Map();let active='',replyTo=null;
+const $=id=>document.getElementById(id);
+function stored(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
+function saveList(a){localStorage.setItem(KEY,JSON.stringify(a));renderGroups()}
+function remember(x){let a=stored().filter(y=>y.code!==x.code);a.unshift(x);saveList(a.slice(0,50))}
+function forget(code){saveList(stored().filter(x=>x.code!==code))}
+function token(){return crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2)}
+function randomCode(){let s='',chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';for(let i=0;i<6;i++)s+=chars[Math.floor(Math.random()*chars.length)];$('createCode').value=s}
+randomCode();
+function tab(which){document.querySelectorAll('.tab').forEach((b,i)=>b.classList.toggle('active',i===({create:0,join:1,groups:2}[which])));['create','join','groups'].forEach(x=>$(x+'Panel').classList.toggle('active',x===which));if(which==='groups')renderGroups()}
+function makeRoom(o){let r={...o,peer:null,conn:null,myId:'',messages:[],map:new Map(),members:new Map(),ready:false,disconnected:false,explicit:false,retry:null,count:1,token:o.token||token()};rooms.set(r.code,r);return r}
+function renderGroups(){let box=$('groupList'),a=stored();box.innerHTML='';if(!a.length){box.textContent='No groups saved yet.';box.className='group-list note';return}box.className='group-list';a.forEach(x=>{let card=document.createElement('div');card.className='group-card';let info=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('small');strong.textContent=x.name||'Galaxy Room #'+x.code;small.textContent='Code: '+x.code+' • '+x.role+(rooms.has(x.code)?' • Open in this tab':'');info.append(strong,small);let actions=document.createElement('div');actions.className='group-actions';let open=document.createElement('button');open.className='small';open.textContent=rooms.has(x.code)?'Open':'Reconnect';open.onclick=()=>rooms.has(x.code)?showRoom(x.code):reconnect(x);let remove=document.createElement('button');remove.className='small danger';remove.textContent='Remove';remove.onclick=()=>{if(confirm('Remove this saved group?'))forget(x.code)};actions.append(open,remove);card.append(info,actions);box.append(card)})}
+function showRoom(code){let r=rooms.get(code);if(!r)return;active=code;replyTo=null;$('lobby').style.display='none';$('chatScreen').style.display='flex';$('roomName').textContent=r.name;$('roomCode').textContent=code;$('roomHost').textContent=r.hostName;$('lock').textContent=r.hasPassword?'🔒':'🌐';$('count').textContent=r.isHost?r.members.size+1:r.count;$('status').textContent=r.disconnected?'Connection lost — reconnecting…':r.isHost?'Hosting this room':'Connected';$('messageInput').disabled=!!r.disconnected;$('messages').innerHTML='';r.messages.forEach(m=>m.type==='system'?drawSystem(m.text):drawMessage(r,m));clearReply()}
+function home(){showLobby()}
+function status(code,text){if(active===code)$('status').textContent=text}
+function count(r){r.count=r.members.size+1;if(active===r.code)$('count').textContent=r.count;sendAll(r,{type:'count',count:r.count})}
+function sendAll(r,d){r.members.forEach(m=>{if(m.conn?.open){try{m.conn.send(d)}catch(e){}}})}
+function sys(r,text){r.messages.push({type:'system',text});if(active===r.code)drawSystem(text);sendAll(r,{type:'system',text})}
+function drawSystem(text){let d=document.createElement('div');d.className='sys';d.textContent=text;$('messages').append(d);$('messages').scrollTop=$('messages').scrollHeight}
+function createRoom(){let code=$('createCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''),err=$('createError'),btn=$('createBtn');if(code.length<3){err.textContent='Group code must be at least 3 letters/numbers.';return}if(rooms.has(code)){err.textContent='This room is already open in this tab.';return}err.textContent='';btn.disabled=true;btn.textContent='Creating…';let r=makeRoom({code,name:$('createName').value.trim()||'Galaxy Room #'+code,hostName:$('hostName').value.trim()||'Host',password:$('createPass').value,isHost:true,hasPassword:!!$('createPass').value});r.peer=new Peer(PREFIX+code);r.peer.on('open',id=>{r.myId=id;r.ready=true;remember({code,name:r.name,hostName:r.hostName,role:'host'});showRoom(code);sys(r,r.hostName+' created the group. Share code '+code+' to invite others.');btn.disabled=false;btn.textContent='Create & Open Chatroom'});r.peer.on('connection',conn=>hostConnection(r,conn));r.peer.on('error',e=>{btn.disabled=false;btn.textContent='Create & Open Chatroom';err.textContent=e.type==='unavailable-id'?'That group code is already active. Choose another.':'Network error: '+e.type;rooms.delete(code)})}
+function hostConnection(r,c){let authed=false,tok='',name='';c.on('data',d=>{if(d.type==='auth'){if(r.password&&d.password!==r.password){c.send({type:'authResult',success:false,error:'Incorrect room password.'});setTimeout(()=>c.close(),250);return}let member=d.token&&r.members.get(d.token);if(member&&member.expires&&member.expires<Date.now())member=null;if(!member){tok=token();name=(d.username||'').trim()||'Guest-'+Math.floor(100+Math.random()*900);member={token:tok,name,conn:null,expires:0};r.members.set(tok,member)}else{tok=member.token;name=member.name}member.conn=c;member.expires=0;authed=true;c.__tok=tok;c.send({type:'authResult',success:true,code:r.code,name:r.name,hostName:r.hostName,hasPassword:r.hasPassword,count:r.members.size+1,assignedName:name,token:tok,history:r.messages});sys(r,name+' joined or reconnected.');count(r);return}if(!authed)return;let m=r.members.get(tok);if(!m||m.conn!==c)return;if(d.type==='chat'){let msg={type:'chat',msgId:id(),sender:m.name,senderId:c.peer,text:String(d.text||'').slice(0,1000),replyTo:d.replyTo||null,time:time(),deleted:false};add(r,msg);sendAll(r,msg)}if(d.type==='delete'){let target=r.map.get(d.msgId);if(target&&target.senderId===c.peer){del(r,d.msgId);sendAll(r,{type:'delete',msgId:d.msgId})}}if(d.type==='leave'){r.members.delete(tok);m.conn=null;sys(r,m.name+' left the group.');count(r)}});c.on('close',()=>{if(!authed)return;let m=r.members.get(tok);if(!m||m.conn!==c)return;m.conn=null;m.expires=Date.now()+GRACE;count(r);setTimeout(()=>{let current=r.members.get(tok);if(current&&!current.conn&&current.expires<=Date.now()){r.members.delete(tok);sys(r,current.name+' reconnect period expired.');count(r)}},GRACE+150)})}
+function joinRoom(){let code=$('joinCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''),username=$('joinName').value.trim(),password=$('joinPass').value,err=$('joinError'),btn=$('joinBtn');if(!code){err.textContent='Please enter the group code.';return}if(rooms.has(code)){showRoom(code);return}err.textContent='';btn.disabled=true;btn.textContent='Connecting…';let r=makeRoom({code,name:'Galaxy Room #'+code,hostName:'Host',isHost:false,username,password,hasPassword:!!password});r.peer=new Peer();r.peer.on('open',pid=>{r.myId=pid;connect(r,{username,password,token:''},()=>{btn.disabled=false;btn.textContent='Join Chatroom'},err)});r.peer.on('error',()=>{btn.disabled=false;btn.textContent='Join Chatroom';err.textContent='Could not connect. The room may be offline.'})}
+function connect(r,auth,done,err){if(!r.peer||r.peer.destroyed)return;let c=r.peer.connect(PREFIX+r.code,{reliable:true});r.conn=c;r.disconnected=true;let settled=false,timeout=setTimeout(()=>{if(!settled){if(err)err.textContent='Room not found or host is offline.';if(done)done();status(r.code,'Unable to connect')}},9000);c.on('open',()=>c.send({type:'auth',username:auth.username,password:auth.password,token:auth.token||r.token||''}));c.on('data',d=>{if(d.type==='authResult'){if(!d.success){clearTimeout(timeout);settled=true;if(err)err.textContent=d.error;if(done)done();return}clearTimeout(timeout);settled=true;r.disconnected=false;r.token=d.token;r.username=d.assignedName;r.name=d.name;r.hostName=d.hostName;r.hasPassword=d.hasPassword;r.count=d.count;remember({code:r.code,name:r.name,hostName:r.hostName,role:'guest',token:r.token,username:r.username,password:auth.password||''});if(Array.isArray(d.history)){r.messages=[];r.map.clear();d.history.forEach(m=>add(r,m,false))}if(done)done();status(r.code,'Connected');if(active===r.code){showRoom(r.code);$('messageInput').disabled=false}return}if(d.type==='chat')add(r,d);if(d.type==='delete')del(r,d.msgId);if(d.type==='system'){r.messages.push({type:'system',text:d.text});if(active===r.code)drawSystem(d.text)}if(d.type==='count'){r.count=d.count;if(active===r.code)$('count').textContent=d.count}});c.on('close',()=>{if(r.explicit)return;r.disconnected=true;status(r.code,'Connection lost — trying to reconnect…');if(active===r.code)$('messageInput').disabled=true;schedule(r,{...auth,token:r.token||auth.token})});c.on('error',()=>{})}
+function schedule(r,auth){if(r.retry||r.explicit)return;r.retry=setTimeout(()=>{r.retry=null;if(!r.explicit&&r.peer&&!r.peer.destroyed){status(r.code,'Reconnecting…');connect(r,auth,null,null)}},2500)}
+function reconnect(x){if(x.role==='host'){alert('A host room cannot be restored after its host page is closed. Create it again with the same code if it is available.');return}let r=makeRoom({code:x.code,name:x.name,hostName:x.hostName,isHost:false,username:x.username||'',password:x.password||'',token:x.token||'',hasPassword:!!x.password});r.peer=new Peer();r.peer.on('open',pid=>{r.myId=pid;connect(r,{username:r.username,password:r.password,token:r.token},null,null)});r.peer.on('error',()=>status(r.code,'Could not reconnect. Check that the host is online.'));showRoom(x.code);status(x.code,'Connecting…')}
+function id(){return Date.now()+'-'+Math.random().toString(36).slice(2,7)}
+function time(){return new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+function add(r,m,render=true){if(r.map.has(m.msgId))return;r.messages.push(m);r.map.set(m.msgId,m);if(render&&active===r.code)drawMessage(r,m)}
+function drawMessage(r,m){let d=document.createElement('div');d.id='msg-'+m.msgId;d.className='msg '+(m.senderId===r.myId?'self':'other');let meta=document.createElement('div');meta.className='msg-meta';let who=document.createElement('span');who.textContent=m.sender+' '+(m.time||'');let acts=document.createElement('span');acts.className='actions';let rb=document.createElement('button');rb.className='icon';rb.textContent='↩';rb.title='Reply';rb.onclick=()=>startReply(m.msgId);acts.append(rb);if(m.senderId===r.myId||r.isHost){let db=document.createElement('button');db.className='icon';db.textContent='🗑';db.onclick=()=>requestDelete(m.msgId);acts.append(db)}meta.append(who,acts);d.append(meta);if(m.replyTo){let q=document.createElement('div');q.className='quote';q.onclick=()=>jump(m.replyTo.msgId);let s=document.createElement('strong');s.textContent=m.replyTo.sender;let t=document.createElement('span');t.textContent=m.replyTo.text;q.append(s,t);d.append(q)}let body=document.createElement('div');body.className=m.deleted?'deleted':'';body.textContent=m.deleted?'🚫 This message was deleted':m.text;d.append(body);$('messages').append(d);$('messages').scrollTop=$('messages').scrollHeight}
+function requestDelete(mid){let r=rooms.get(active),m=r?.map.get(mid);if(!r||!m||m.deleted||(!r.isHost&&m.senderId!==r.myId))return;if(r.isHost){del(r,mid);sendAll(r,{type:'delete',msgId:mid})}else if(r.conn?.open)r.conn.send({type:'delete',msgId:mid})}
+function del(r,mid){let m=r.map.get(mid);if(m)m.deleted=true;if(active!==r.code)return;let el=$('msg-'+mid);if(!el)return;el.querySelector('.quote')?.remove();el.querySelector('.actions')?.remove();let body=el.lastElementChild;body.className='deleted';body.textContent='🚫 This message was deleted';if(replyTo?.msgId===mid)clearReply()}
+function startReply(mid){let m=rooms.get(active)?.map.get(mid);if(!m||m.deleted)return;replyTo={msgId:mid,sender:m.sender,text:m.text};$('replyName').textContent='Replying to '+m.sender;$('replyText').textContent=m.text;$('reply').classList.add('active');$('messageInput').focus()}
+function clearReply(){replyTo=null;$('reply').classList.remove('active')}
+function jump(mid){let el=$('msg-'+mid);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.add('highlight');setTimeout(()=>el.classList.remove('highlight'),1200)}}
+function sendMsg(e){e.preventDefault();let r=rooms.get(active),input=$('messageInput'),text=input.value.trim();if(!r||!text||r.disconnected)return;let quoted=replyTo?{...replyTo}:null;if(r.isHost){let m={type:'chat',msgId:id(),sender:r.hostName,senderId:r.myId,text,replyTo:quoted,time:time(),deleted:false};add(r,m);sendAll(r,m)}else if(r.conn?.open)r.conn.send({type:'chat',text,replyTo:quoted});input.value='';clearReply()}
+function copyCode(){let r=rooms.get(active);if(!r)return;navigator.clipboard?.writeText(r.code).then(()=>alert('Group code copied: '+r.code)).catch(()=>alert('Group code: '+r.code))}
+function leaveGroup(){let r=rooms.get(active);if(!r||!confirm('Leave this group? You will need to join again.'))return;r.explicit=true;clearTimeout(r.retry);if(!r.isHost&&r.conn?.open){try{r.conn.send({type:'leave'})}catch(e){}}r.peer?.destroy();rooms.delete(r.code);forget(r.code);home()}
+
+async function createPermanent(){
+ const btn=document.querySelector('.perm-btn'), old=btn.textContent;
+ try{
+  const client=initSupabase(); btn.disabled=true; btn.textContent='Creating…';
+  const code=makePermanentCode();
+  const name=$('createName').value.trim()||'Permanent Chat '+code;
+  const {data,error}=await client.from('permanent_rooms').insert({code,name}).select('id,code,name').single();
+  if(error) throw error;
+  localStorage.setItem('galaxyPermChats',JSON.stringify([...new Set([...(JSON.parse(localStorage.getItem('galaxyPermChats')||'[]')),data.code])]));
+  await openPermanent(data);
+ }catch(e){alert('Could not create permanent chat: '+(e.message||e));}
+ finally{btn.disabled=false;btn.textContent=old;}
+}
+function makePermanentCode(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<6;i++)c+=chars[Math.floor(Math.random()*chars.length)];return c;}
+async function loadPermanentChats(){
+ const box=$('permanentList'); if(!box)return;
+ let codes=[];try{codes=JSON.parse(localStorage.getItem('galaxyPermChats')||'[]')}catch{}
+ if(!codes.length){box.textContent='No permanent chats saved on this device. Create one or join using a code.';return;}
+ try{const client=initSupabase();const {data,error}=await client.from('permanent_rooms').select('code,name').in('code',codes);if(error)throw error;box.innerHTML='';(data||[]).forEach(room=>{const card=document.createElement('div');card.className='group-card';const info=document.createElement('div'),title=document.createElement('strong'),small=document.createElement('small');title.textContent=room.name;small.textContent='Code: '+room.code;info.append(title,small);const b=document.createElement('button');b.className='small';b.textContent='Open';b.onclick=()=>openPermanent(room);card.append(info,b);box.append(card)});if(!data?.length)box.textContent='No saved permanent chats found.';
+ }catch(e){box.textContent='Could not load permanent chats: '+e.message;}
+}
+async function joinPermanent(){try{const client=initSupabase();const code=prompt('Enter permanent chat code:');if(!code)return;const {data,error}=await client.from('permanent_rooms').select('id,code,name').eq('code',code.trim().toUpperCase()).single();if(error)throw error;let a=JSON.parse(localStorage.getItem('galaxyPermChats')||'[]');if(!a.includes(data.code))a.push(data.code);localStorage.setItem('galaxyPermChats',JSON.stringify(a));await openPermanent(data);}catch(e){alert('Could not join: '+e.message)}}
+async function openPermanent(room){
+ try{const client=initSupabase();if(permChannel)await client.removeChannel(permChannel);active='';activePermanent=room;$('lobby').style.display='none';$('chatScreen').style.display='none';$('permScreen').style.display='flex';$('permTitle').textContent=room.name;$('permCode').textContent=room.code;$('permMessages').innerHTML='';$('permStatus').textContent='Loading history…';
+  const {data,error}=await client.from('permanent_messages').select('*').eq('room_id',room.id).order('created_at',{ascending:true});if(error)throw error;(data||[]).forEach(drawPermanentMessage);
+  permChannel=client.channel('perm-'+room.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'permanent_messages',filter:'room_id=eq.'+room.id},payload=>drawPermanentMessage(payload.new)).on('postgres_changes',{event:'UPDATE',schema:'public',table:'permanent_messages',filter:'room_id=eq.'+room.id},payload=>updatePermanentMessage(payload.new)).subscribe();$('permStatus').textContent='Permanent chat connected';
+ }catch(e){alert('Permanent chat error: '+e.message);showLobby();}
+}
+function drawPermanentMessage(m){if(document.getElementById('pmsg-'+m.id))return;const box=$('permMessages'),el=document.createElement('div');el.id='pmsg-'+m.id;el.className='perm-msg'+(m.sender_id===getPermUserId()?'':' other');const meta=document.createElement('small');meta.textContent=(m.sender_name||'Member')+' • '+new Date(m.created_at).toLocaleString();const body=document.createElement('div');body.textContent=m.deleted?'🚫 This message was deleted':m.body;el.append(meta,body);if(!m.deleted){const del=document.createElement('button');del.className='icon';del.textContent='🗑';del.title='Delete with admin code';del.onclick=()=>adminDeletePermanent(m.id);el.append(del)}box.append(el);box.scrollTop=box.scrollHeight;}
+function updatePermanentMessage(m){const el=document.getElementById('pmsg-'+m.id);if(el){const body=el.querySelector('div');if(body)body.textContent=m.deleted?'🚫 This message was deleted':m.body;el.querySelector('button')?.remove();}}
+function getPermUserId(){let id=localStorage.getItem('galaxyPermUserId');if(!id){id=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random());localStorage.setItem('galaxyPermUserId',id)}return id;}
+function getPermUserName(){let name=localStorage.getItem('galaxyPermUserName');if(!name){name=(prompt('Choose your display name for Permanent Chats:')||'Member').trim().slice(0,30)||'Member';localStorage.setItem('galaxyPermUserName',name)}return name;}
+async function sendPermanent(e){e.preventDefault();if(!activePermanent)return;const input=$('permInput'),body=input.value.trim();if(!body)return;try{const client=initSupabase();const sender=getPermUserName();const {error}=await client.from('permanent_messages').insert({room_id:activePermanent.id,sender_id:getPermUserId(),sender_name:sender.slice(0,30),body:body.slice(0,2000)});if(error)throw error;input.value='';}catch(e){alert('Message not sent: '+e.message)}}
+async function adminDeletePermanent(id){
+ const code=prompt('Enter admin code (format: DADMIN-- followed by two digits, e.g. DADMIN--04):');
+ if(!code)return;
+ if(!/^DADMIN--\d{2}$/.test(code.trim())){alert('Invalid format. Use DADMIN-- followed by exactly two digits.');return;}
+ try{const client=initSupabase();const {error}=await client.rpc('admin_delete_permanent_message',{p_message_id:id,p_admin_code:code.trim()});if(error)throw error;}
+ catch(e){alert('Delete failed: '+e.message)}
+}
+function copyPermCode(){if(!activePermanent)return;navigator.clipboard?.writeText(activePermanent.code).then(()=>alert('Permanent chat code copied: '+activePermanent.code)).catch(()=>alert('Code: '+activePermanent.code));}
+function confirmLeavePermanent(){return new Promise(resolve=>{leaveResolver=resolve;$('leaveModal').classList.add('show')});}
+function resolveLeave(answer){$('leaveModal').classList.remove('show');if(leaveResolver){leaveResolver(answer);leaveResolver=null;}}
+async function leavePermanent(){if(!activePermanent)return;const ok=await confirmLeavePermanent();if(!ok)return;let a=[];try{a=JSON.parse(localStorage.getItem('galaxyPermChats')||'[]')}catch{}localStorage.setItem('galaxyPermChats',JSON.stringify(a.filter(x=>x!==activePermanent.code)));showLobby();}
+// Add a join shortcut to the Permanent Chats section.
+const _renderGroups=renderGroups;
+renderGroups=function(){_renderGroups();const box=$('permanentList');if(box&&!document.getElementById('joinPermanentBtn')){const b=document.createElement('button');b.id='joinPermanentBtn';b.className='small';b.textContent='＋ Join with code';b.style.marginTop='8px';b.onclick=joinPermanent;box.parentNode.appendChild(b);}loadPermanentChats();};
+renderGroups();
+</script>
+</body>
+</html>
